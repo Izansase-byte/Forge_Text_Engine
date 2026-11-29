@@ -1,4 +1,4 @@
-use crossterm::cursor::MoveTo;
+use crossterm::cursor::{position, MoveTo};
 use crossterm::event::{self, Event, KeyCode, KeyModifiers};
 use crossterm::style::Print;
 use crossterm::terminal::{self, Clear, ClearType};
@@ -28,10 +28,12 @@ fn main() {
     let mut query = String::new();
     let mut selected_match: Option<usize> = None;
     let mut dirty = false;
+    let mut quit_pending = false;
     let mut message = String::new();
     let mut first_visible_line = 0_usize;
     let mut first_visible_column = 0_usize;
     let mut undo_stack: Vec<(String, Position)> = Vec::new();
+    let mut redo_stack: Vec<(String, Position)> = Vec::new();
 
     if let Err(error) = terminal::enable_raw_mode() {
         eprintln!("Could not enable terminal raw mode: {error}");
@@ -157,6 +159,10 @@ fn main() {
             continue;
         };
 
+        if key.code != KeyCode::Esc {
+            quit_pending = false;
+        }
+
         // Search mode consumes its own keys so Enter, Backspace, and typed
         // characters cannot accidentally edit the document.
         if searching {
@@ -211,30 +217,54 @@ fn main() {
                     }
                     continue;
                 }
-                _ => continue,
+                KeyCode::Char('z') | KeyCode::Char('Z') => {
+                    if let Some((text, position)) = undo_stack.pop() {
+                        buffer = TextBuffer::from_text(&text);
+                        buffer.change_position(position.line, position.column);
+                        dirty = true;
+                        redo_stack.push((buffer.to_text(), buffer.position()));
+                    }
+                    continue;
+                }
+                KeyCode::Char('y') | KeyCode::Char('Y') => {
+                    if let Some((text, position)) = redo_stack.pop() {
+                        undo_stack.push((buffer.to_text(), buffer.position()));
+                        buffer = TextBuffer::from_text(&text);
+                        buffer.change_position(position.line, position.column);
+                        dirty = true;
+                    }
+                    continue;
+                }
+                _ => continue
             }
         }
 
         match key.code {
             KeyCode::Esc => {
-                if dirty {
-                    message =
-                        "Unsaved changes. Press Ctrl+S to save, then Esc to quit.".to_string();
-                } else {
+                if !dirty || quit_pending {
                     break 'editor;
                 }
+                quit_pending = true;
+                message =
+                    "Unsaved changes. Press Ctrl+S to save, then Esc to quit.".to_string();
             }
-            KeyCode::Enter => {
-                buffer.insert_newline();
-                dirty = true;
-            }
-            KeyCode::Backspace => {
-                buffer.backspace();
-                dirty = true;
-            }
-            KeyCode::Delete => {
-                buffer.delete_char();
-                dirty = true;
+            KeyCode::Enter | KeyCode::Backspace | KeyCode::Delete => {
+                let text_before = buffer.to_text();
+                let position_before = buffer.position();
+
+                match key.code {
+                    KeyCode::Enter => buffer.insert_newline(),
+                    KeyCode::Backspace => buffer.backspace(),
+                    KeyCode::Delete => buffer.delete_char(),
+                    _ => unreachable!(),
+                }
+
+                if buffer.to_text() != text_before {
+                    undo_stack.push((text_before, position_before));
+                    redo_stack.clear();
+                    dirty = true;
+                }
+
             }
             KeyCode::Left => buffer.move_left(),
             KeyCode::Right => buffer.move_right(),
@@ -252,7 +282,9 @@ fn main() {
                 if !key.modifiers.contains(KeyModifiers::ALT)
                     && !key.modifiers.contains(KeyModifiers::SUPER) =>
             {
+                undo_stack.push((buffer.to_text(), buffer.position()));
                 buffer.insert_char(character);
+                redo_stack.clear();
                 dirty = true;
             }
             _ => {}
