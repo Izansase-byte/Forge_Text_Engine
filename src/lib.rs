@@ -169,6 +169,11 @@ impl TextBuffer {
 
         matches
     }
+
+    pub fn delete_range(&mut self, a: Position, b: Position) {
+
+    }
+
 }
 
 impl Default for TextBuffer {

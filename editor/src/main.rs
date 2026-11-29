@@ -1,10 +1,9 @@
 use crossterm::cursor::{position, MoveTo};
 use crossterm::event::{self, Event, KeyCode, KeyModifiers};
-use crossterm::style::Print;
 use crossterm::terminal::{self, Clear, ClearType};
 use forge_text_engine::{Position,TextBuffer};
 use std::{env, fs, io};
-
+use crossterm::style::{Print, Stylize};
 
 fn main() {
     let file = match env::args().nth(1) {
@@ -34,6 +33,7 @@ fn main() {
     let mut first_visible_column = 0_usize;
     let mut undo_stack: Vec<(String, Position)> = Vec::new();
     let mut redo_stack: Vec<(String, Position)> = Vec::new();
+    let mut selection_anchor: Option<Position> = None;
 
     if let Err(error) = terminal::enable_raw_mode() {
         eprintln!("Could not enable terminal raw mode: {error}");
@@ -48,6 +48,7 @@ fn main() {
         message: &str,
         first_visible_line: &mut usize,
         first_visible_column: &mut usize,
+        selection_anchor: &mut Option<Position>,
     ) -> io::Result<()> {
 
 
@@ -84,15 +85,37 @@ fn main() {
             *first_visible_column = position.column - (visible_columns - 1);
         }
 
+        let selection = selection_anchor.map(|anchor| {
+            let a = (anchor.line, anchor.column);
+            let b = (position.line, position.column);
+            a.min(b)..a.max(b)
+        });
+
         let visible_text = text
             .split("\n")
+            .enumerate()
             .skip(*first_visible_line)
             .take(usize::from(status_row))
-            .map(|line| {
-                line.chars()
+            .map(|(line_index, line)| {
+                let mut rendered_line = String::new();
+
+                for (column_index, character) in line
+                    .chars()
+                    .enumerate()
                     .skip(*first_visible_column)
                     .take(visible_columns)
-                    .collect::<String>()
+
+                {
+                    let coordinate = (line_index, column_index);
+                    if selection.as_ref().is_some_and(|range| range.contains(&coordinate)) {
+                        rendered_line.push_str(&character.to_string().reverse().to_string());
+                    } else {
+                        rendered_line.push(character);
+                    }
+                }
+
+                rendered_line
+
             })
             .collect::<Vec<_>>()
             .join("\r\n");
@@ -142,7 +165,7 @@ fn main() {
     }
 
     'editor: loop {
-        if let Err(error) = render(&buffer, &file, searching, &query, &message,&mut first_visible_line,&mut first_visible_column) {
+        if let Err(error) = render(&buffer, &file, searching, &query, &message,&mut first_visible_line,&mut first_visible_column,&mut selection_anchor) {
             message = format!("{error}");
             break;
         }
@@ -239,6 +262,7 @@ fn main() {
             }
         }
 
+
         match key.code {
             KeyCode::Esc => {
                 if !dirty || quit_pending {
@@ -264,12 +288,38 @@ fn main() {
                     redo_stack.clear();
                     dirty = true;
                 }
-
             }
-            KeyCode::Left => buffer.move_left(),
-            KeyCode::Right => buffer.move_right(),
-            KeyCode::Up => buffer.move_up(),
-            KeyCode::Down => buffer.move_down(),
+
+            KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down => {
+                if key.modifiers.contains(KeyModifiers::SHIFT) {
+                    if selection_anchor.is_none() {
+                        selection_anchor = Some(buffer.position());
+                    }
+
+                } else {
+                    selection_anchor = None;
+                }
+
+                match key.code {
+                    KeyCode::Left => buffer.move_left(),
+                    KeyCode::Right => buffer.move_right(),
+                    KeyCode::Up => buffer.move_up(),
+                    KeyCode::Down => buffer.move_down(),
+                    _ => unreachable!(),
+                }
+
+                if let Some(anchor) = selection_anchor {
+                    let cursor = buffer.position();
+                    message = format!(
+                        "Selection: {}:{} -> {}:{}",
+                        anchor.line + 1,
+                        anchor.column + 1,
+                        cursor.line + 1,
+                        cursor.column + 1
+                    );
+                }
+            }
+
             KeyCode::Home => {
                 let position = buffer.position();
                 buffer.change_position(position.line, 0);
