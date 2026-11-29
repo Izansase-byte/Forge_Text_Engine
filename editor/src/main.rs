@@ -1,9 +1,9 @@
-use std::{env, fs, io};
-use forge_text_engine::TextBuffer;
 use crossterm::cursor::MoveTo;
 use crossterm::event::{self, Event, KeyCode, KeyModifiers};
 use crossterm::style::Print;
 use crossterm::terminal::{self, Clear, ClearType};
+use forge_text_engine::TextBuffer;
+use std::{env, fs, io};
 
 fn main() {
     let file = match env::args().nth(1) {
@@ -22,7 +22,6 @@ fn main() {
             return;
         }
     };
-
     let mut buffer = TextBuffer::from_text(&contents);
     let mut searching = false;
     let mut query = String::new();
@@ -34,12 +33,18 @@ fn main() {
         return;
     }
 
-    'editor: loop {
+    fn render(
+        buffer: &TextBuffer,
+        file: &str,
+        searching: bool,
+        query: &str,
+        message: &str,
+    ) -> io::Result<()> {
         let text = buffer.to_text();
+        let position = buffer.position();
         let status = if searching {
             format!("Search: {query}  (Enter: jump, Esc: cancel)")
         } else {
-            let position = buffer.position();
             format!(
                 "File: {file} | Ln {}, Col {} | Ctrl+F: search | Ctrl+S: save | Esc: quit",
                 position.line + 1,
@@ -47,39 +52,35 @@ fn main() {
             )
         };
 
-        let mut stdout = io::stdout();
-        let draw_result = crossterm::execute!(
-            stdout,
+        let (column, row) = if searching {
+            let search_row = text.chars().filter(|c| *c == '\n').count() + 1;
+            ("search: ".len() + query.chars().count(), search_row)
+        } else {
+            (position.column, position.line)
+        };
+
+        crossterm::execute!(
+            io::stdout(),
             Clear(ClearType::All),
             MoveTo(0, 0),
             Print(text.replace('\n', "\r\n")),
             Print("\r\n"),
             Print(&status),
             Print("\r\n"),
-            Print(&message)
-        );
+            Print(&message),
+            MoveTo(
+                column.min(u16::MAX as usize) as u16,
+                row.min(u16::MAX as usize) as u16,
+            )
+        )
+    }
 
-        if let Err(error) = draw_result {
-            message = format!("Screen error: {error}");
+    'editor: loop {
+        if let Err(error) = render(&buffer, &file, searching, &query, &message) {
+            message = format!("{error}");
             break;
         }
-
         message.clear();
-        let cursor = if searching {
-            let row = text.chars().filter(|character| *character == '\n').count() + 1;
-            (8 + query.chars().count(), row)
-        } else {
-            let position = buffer.position();
-            (position.column, position.line)
-        };
-
-        if let Err(error) = crossterm::execute!(
-            io::stdout(),
-            MoveTo(cursor.0.min(u16::MAX as usize) as u16, cursor.1.min(u16::MAX as usize) as u16)
-        ) {
-            message = format!("Cursor error: {error}");
-            break;
-        }
 
         let event = match event::read() {
             Ok(event) => event,
@@ -147,7 +148,8 @@ fn main() {
         match key.code {
             KeyCode::Esc => {
                 if dirty {
-                    message = "Unsaved changes. Press Ctrl+S to save, then Esc to quit.".to_string();
+                    message =
+                        "Unsaved changes. Press Ctrl+S to save, then Esc to quit.".to_string();
                 } else {
                     break 'editor;
                 }
