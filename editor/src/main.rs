@@ -2,8 +2,9 @@ use crossterm::cursor::MoveTo;
 use crossterm::event::{self, Event, KeyCode, KeyModifiers};
 use crossterm::style::Print;
 use crossterm::terminal::{self, Clear, ClearType};
-use forge_text_engine::TextBuffer;
+use forge_text_engine::{Position,TextBuffer};
 use std::{env, fs, io};
+
 
 fn main() {
     let file = match env::args().nth(1) {
@@ -28,6 +29,9 @@ fn main() {
     let mut selected_match: Option<usize> = None;
     let mut dirty = false;
     let mut message = String::new();
+    let mut first_visible_line = 0_usize;
+    let mut first_visible_column = 0_usize;
+    let mut undo_stack: Vec<(String, Position)> = Vec::new();
 
     if let Err(error) = terminal::enable_raw_mode() {
         eprintln!("Could not enable terminal raw mode: {error}");
@@ -40,10 +44,21 @@ fn main() {
         searching: bool,
         query: &str,
         message: &str,
+        first_visible_line: &mut usize,
+        first_visible_column: &mut usize,
     ) -> io::Result<()> {
+
+
+
         let text = buffer.to_text();
 
-        let (_, height) = terminal::size()?;
+        let (width, height) = terminal::size()?;
+
+        if height < 3 || width < 2 {
+            return crossterm::execute!(io::stdout(), Clear(ClearType::All));
+        }
+
+        let visible_columns = usize::from(width) - 1;
 
         if height < 3 {
             return crossterm::execute!(io::stdout(), Clear(ClearType::All));
@@ -51,6 +66,35 @@ fn main() {
 
         let status_row = height - 2;
         let message_row = height - 1;
+
+        let position = buffer.position();
+        let visible_rows = usize::from(status_row);
+
+        if position.line < *first_visible_line {
+            *first_visible_line = position.line;
+        } else if position.line - *first_visible_line >= visible_rows {
+            *first_visible_line = position.line - (visible_rows - 1);
+        }
+
+        if position.column < *first_visible_column {
+            *first_visible_column = position.column;
+        } else if position.column - *first_visible_column >= visible_columns {
+            *first_visible_column = position.column - (visible_columns - 1);
+        }
+
+        let visible_text = text
+            .split("\n")
+            .skip(*first_visible_line)
+            .take(usize::from(status_row))
+            .map(|line| {
+                line.chars()
+                    .skip(*first_visible_column)
+                    .take(visible_columns)
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\r\n");
+
 
         let position = buffer.position();
         let status = if searching {
@@ -63,31 +107,40 @@ fn main() {
             )
         };
 
+
+
         let (column, row) = if searching {
-            let search_row = text.chars().filter(|c| *c == '\n').count() + 1;
-            ("search: ".len() + query.chars().count(), search_row)
+            (
+                "search: ".len() + query.chars().count(),
+                usize::from(status_row),
+            )
         } else {
-            (position.column, position.line)
+            (
+                position.column - *first_visible_column,
+                position.line - *first_visible_line
+            )
         };
+
+        let cursor_column = column.min(visible_columns) as u16;
+
+        let status: String = status.chars().take(visible_columns).collect();
+        let message: String = message.chars().take(visible_columns).collect();
 
         crossterm::execute!(
             io::stdout(),
             Clear(ClearType::All),
             MoveTo(0, 0),
-            Print(text.replace('\n', "\r\n")),
-            Print("\r\n"),
+            Print(visible_text),
+            MoveTo(0, status_row),
             Print(&status),
-            Print("\r\n"),
-            Print(&message),
-            MoveTo(
-                column.min(u16::MAX as usize) as u16,
-                row.min(u16::MAX as usize) as u16,
-            )
+            MoveTo(0, message_row),
+            Print(message),
+            MoveTo(cursor_column, row as u16)
         )
     }
 
     'editor: loop {
-        if let Err(error) = render(&buffer, &file, searching, &query, &message) {
+        if let Err(error) = render(&buffer, &file, searching, &query, &message,&mut first_visible_line,&mut first_visible_column) {
             message = format!("{error}");
             break;
         }
