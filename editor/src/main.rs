@@ -25,6 +25,7 @@ fn main() {
     let mut buffer = TextBuffer::from_text(&contents);
     let mut searching = false;
     let mut query = String::new();
+    let mut selected_match: Option<usize> = None;
     let mut dirty = false;
     let mut message = String::new();
 
@@ -41,6 +42,16 @@ fn main() {
         message: &str,
     ) -> io::Result<()> {
         let text = buffer.to_text();
+
+        let (_, height) = terminal::size()?;
+
+        if height < 3 {
+            return crossterm::execute!(io::stdout(), Clear(ClearType::All));
+        }
+
+        let status_row = height - 2;
+        let message_row = height - 1;
+
         let position = buffer.position();
         let status = if searching {
             format!("Search: {query}  (Enter: jump, Esc: cancel)")
@@ -102,13 +113,18 @@ fn main() {
                     query.clear();
                 }
                 KeyCode::Enter => {
-                    match buffer.find_first(&query) {
-                        Some(position) => {
-                            buffer.change_position(position.line, position.column);
-                        }
-                        None => message = format!("No matches for \"{query}\""),
+                    let matches = buffer.find_all(&query);
+
+                    if matches.is_empty() {
+                        message = format!("No matches for \"{query}\"");
+                    } else {
+                        let next = selected_match.map_or(0, |index| (index + 1) % matches.len());
+                        let position = matches[next];
+
+                        buffer.change_position(position.line, position.column);
+                        selected_match = Some(next);
+                        message = format!("Match {} of {}", next + 1, matches.len());
                     }
-                    searching = false;
                 }
                 KeyCode::Backspace => {
                     query.pop();
@@ -118,6 +134,7 @@ fn main() {
                         && !key.modifiers.contains(KeyModifiers::ALT) =>
                 {
                     query.push(character);
+                    selected_match = None;
                 }
                 _ => {}
             }

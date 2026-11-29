@@ -143,6 +143,32 @@ impl TextBuffer {
 
         Some(Position { line, column })
     }
+
+    pub fn find_all(&self, query: &str) -> Vec<Position> {
+        if query.is_empty() {
+            return Vec::new();
+        }
+
+        let needle: Vec<char> = query.chars().collect();
+        let text: Vec<char> = self.to_text().chars().collect();
+        let mut position = Position { line: 0, column: 0 };
+        let mut matches = Vec::new();
+
+        for (index, &character) in text.iter().enumerate() {
+            if text[index..].starts_with(&needle) {
+                matches.push(position);
+            }
+
+            if character == '\n' {
+                position.line += 1;
+                position.column = 0;
+            } else {
+                position.column += 1;
+            }
+        }
+
+        matches
+    }
 }
 
 impl Default for TextBuffer {
