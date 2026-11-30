@@ -195,6 +195,27 @@ impl TextBuffer {
         self.change_position(start_line, end_line);
     }
 
+    pub fn text_range(&self,a: Position, b: Position) -> Option<String> {
+        let a = (a.line, a.column);
+        let b = (b.line, b.column);
+        let (start_line, start_col) = a.min(b);
+        let (end_line, end_col) = a.max(b);
+
+        let first_line = self.lines.get(start_line)?;
+        let last_line = self.lines.get(end_line)?;
+
+        if a == b || start_col > first_line.len() || end_col > last_line.len() {
+            return None;
+        }
+
+        if start_line == end_line {
+            return Some(first_line[start_col..end_col].iter().copied().collect());
+        }
+
+        let mut text: String = first_line[start_col..].iter().copied().collect();
+
+    }
+
 }
 
 impl Default for TextBuffer {
