@@ -171,7 +171,28 @@ impl TextBuffer {
     }
 
     pub fn delete_range(&mut self, a: Position, b: Position) {
+        let a = (a.line, a.column);
+        let b = (b.line, b.column);
+        let (start_line, start_col) = a.min(b);
+        let (end_line, end_col) = a.max(b);
 
+        if a == b
+            || end_line >= self.lines.len()
+            || start_col > self.lines[start_line].len()
+            || end_col > self.lines[end_line].len()
+        {
+            return;
+        }
+
+        if start_line == end_line {
+            self.lines[start_line].drain(start_col..end_col);
+        } else {
+            let suffix = self.lines[end_line].split_off(end_col);
+            self.lines[start_line].truncate(start_col);
+            self.lines[end_line].extend(suffix);
+            self.lines.drain(start_line + 1..end_line);
+        }
+        self.change_position(start_line, end_line);
     }
 
 }

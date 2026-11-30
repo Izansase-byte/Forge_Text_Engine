@@ -276,10 +276,17 @@ fn main() {
                 let text_before = buffer.to_text();
                 let position_before = buffer.position();
 
-                match key.code {
-                    KeyCode::Enter => buffer.insert_newline(),
-                    KeyCode::Backspace => buffer.backspace(),
-                    KeyCode::Delete => buffer.delete_char(),
+                let selection = selection_anchor
+                    .take()
+                    .filter(|anchor| *anchor != position_before );
+
+                match (key.code, selection) {
+                    (KeyCode::Backspace | KeyCode::Delete, Some(anchor)) => {
+                        buffer.delete_range(anchor, position_before);
+                    }
+                    (KeyCode::Enter, _) => buffer.insert_newline(),
+                    (KeyCode::Backspace, _) => buffer.backspace(),
+                    (KeyCode::Delete, _) => buffer.delete_char(),
                     _ => unreachable!(),
                 }
 
@@ -333,6 +340,12 @@ fn main() {
                     && !key.modifiers.contains(KeyModifiers::SUPER) =>
             {
                 undo_stack.push((buffer.to_text(), buffer.position()));
+
+                if let Some(anchor) = selection_anchor.take() {
+                    let cursor = buffer.position();
+                    buffer.delete_range(anchor, cursor);
+                }
+
                 buffer.insert_char(character);
                 redo_stack.clear();
                 dirty = true;
