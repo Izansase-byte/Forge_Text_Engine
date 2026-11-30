@@ -1,9 +1,8 @@
-use crossterm::cursor::{position, MoveTo};
+use crossterm::cursor::MoveTo;
 use crossterm::event::{self, Event, KeyCode, KeyModifiers};
 use crossterm::terminal::{self, Clear, ClearType};
 use forge_text_engine::{Position,TextBuffer};
 use std::{env, fs, io};
-use crossterm::event::KeyCode::PageDown;
 use crossterm::style::{Print, Stylize};
 
 fn main() {
@@ -212,6 +211,7 @@ fn main() {
                 }
                 KeyCode::Backspace => {
                     query.pop();
+                    selected_match = None;
                 }
                 KeyCode::Char(character)
                     if !key.modifiers.contains(KeyModifiers::CONTROL)
@@ -257,7 +257,7 @@ fn main() {
                         undo_stack.push((buffer.to_text(), cursor));
 
                         if let Some(anchor) = selection_anchor.take() {
-                            buffer.delete_range(anchor, anchor);
+                            buffer.delete_range(anchor, cursor);
                         }
 
                         buffer.insert_text(&clipboard);
@@ -281,6 +281,8 @@ fn main() {
 
                 KeyCode::Char('f') | KeyCode::Char('F') => {
                     query.clear();
+                    selected_match = None;
+                    selection_anchor = None;
                     searching = true;
                     continue;
                 }
@@ -296,10 +298,11 @@ fn main() {
                 }
                 KeyCode::Char('z') | KeyCode::Char('Z') => {
                     if let Some((text, position)) = undo_stack.pop() {
+                        redo_stack.push((buffer.to_text(), buffer.position()));
                         buffer = TextBuffer::from_text(&text);
                         buffer.change_position(position.line, position.column);
+                        selection_anchor = None;
                         dirty = true;
-                        redo_stack.push((buffer.to_text(), buffer.position()));
                     }
                     continue;
                 }
@@ -308,41 +311,39 @@ fn main() {
                         undo_stack.push((buffer.to_text(), buffer.position()));
                         buffer = TextBuffer::from_text(&text);
                         buffer.change_position(position.line, position.column);
+                        selection_anchor = None;
                         dirty = true;
                     }
                     continue;
                 }
-                _ => continue
+                KeyCode::Home => {
+                    selection_anchor = None;
+                    buffer.change_position(0, 0);
+                    continue;
+                }
+                KeyCode::End => {
+                    selection_anchor = None;
+                    buffer.change_position(usize::MAX, usize::MAX);
+                    continue;
+                }
+                _ => continue,
             }
         }
 
 
         match key.code {
-            KeyCode::End => {
-                selection_anchor = None;
-                buffer.change_position(usize::MAX, usize::MAX);
-                continue;
-            }
-
-            KeyCode::Home => {
-                selection_anchor = None;
-                buffer.change_position(0, 0);
-            }
-
-
             KeyCode::PageUp | KeyCode::PageDown => {
-            if let ((_, heights),) = terminal::size {
-                let page = usize::from(heights.saturating_sub(2)).max(1);
-                let cursor = buffer.position();
+                if let Ok((_, height)) = terminal::size() {
+                    let page = usize::from(height.saturating_sub(2)).max(1);
+                    let cursor = buffer.position();
+                    let target_line = match key.code {
+                        KeyCode::PageUp => cursor.line.saturating_sub(page),
+                        _ => cursor.line.saturating_add(page),
+                    };
 
-            let target_line = match key.code {
-            KeyCode::PageUp => cursor.line.saturating_sub(page),
-            _ => cursor.line.saturatin_add(page),
-            };
-
-            selection_anchor = None;
-            buffer.change_position(target_line, cursor.column);
-            }
+                    selection_anchor = None;
+                    buffer.change_position(target_line, cursor.column);
+                }
             }
 
             KeyCode::Esc => {
@@ -351,7 +352,7 @@ fn main() {
                 }
                 quit_pending = true;
                 message =
-                    "Unsaved changes. Press Ctrl+S to save, then Esc to quit.".to_string();
+                    "Unsaved changes. Esc again to discard, Ctrl+S to save.".to_string();
             }
             KeyCode::Enter | KeyCode::Backspace | KeyCode::Delete => {
                 let text_before = buffer.to_text();
@@ -409,10 +410,12 @@ fn main() {
             }
 
             KeyCode::Home => {
+                selection_anchor = None;
                 let position = buffer.position();
                 buffer.change_position(position.line, 0);
             }
             KeyCode::End => {
+                selection_anchor = None;
                 let position = buffer.position();
                 buffer.change_position(position.line, usize::MAX);
             }
