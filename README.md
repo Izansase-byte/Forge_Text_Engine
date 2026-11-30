@@ -1,16 +1,10 @@
 # Anvil
 
-Anvil is a terminal editor fully written in rust.
+Anvil is a terminal text editor written in Rust and powered by Forge Text Engine.
 
-# From the REPO
-cargo run -p editor -- editor/test.txt
+## Run a release binary
 
-# From the file folder with the Forge binary
-./forge ejemplo.txt
-
-# Forge Text Engine
-
-The Forge Text Engine is the text engine behind this editor It's also fully written in Rust.
+Download and extract the archive for your platform from [GitHub Releases](https://github.com/Izansase-byte/Forge_Text_Engine/releases). Open an existing UTF-8 file with `./anvil example.txt` on macOS or Linux, or `./anvil.exe example.txt` in PowerShell.
 
 ## Features
 
@@ -31,10 +25,10 @@ You need
 From the repo root run then:
 
 ```
-cargo run -p editor -- editor/test.txt
+cargo run -p Anvil -- Anvil/test.txt
 ```
 
-You can change `editor/test.txt` into any route to a txt file if you want.
+You can change `Anvil/test.txt` to the path of any existing UTF-8 text file if you want.
 
 ## Controls
 
@@ -54,5 +48,5 @@ You can change `editor/test.txt` into any route to a txt file if you want.
 
 ## Future adds and current limitations
 
-Forge edits one file per session right now and the clipboard is local.
+Anvil edits one file per session and uses an internal clipboard.
 

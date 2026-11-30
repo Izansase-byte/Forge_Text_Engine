@@ -1,15 +1,15 @@
-name: Build Forge release
+name: Build Anvil release
 on:
   workflow_dispatch:
-  push:
-    branches: [master]
-    paths: [.github/workflows/release-build.yml]
+  release:
+    types: [published]
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.release.tag_name == 'v0.2.0'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -22,28 +22,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/0.1.0
-      - run: cargo +stable build --locked --release -p editor
+          ref: refs/tags/v0.2.0
+      - run: cargo +stable build --locked --release -p Anvil
       - if: runner.os != 'Windows'
         shell: bash
         run: |
           mkdir dist
-          cp target/release/editor dist/forge
+          cp target/release/Anvil dist/anvil
           cp README.md dist/
-          tar -czf forge-${{ matrix.platform }}.tar.gz -C dist forge README.md
+          tar -czf anvil-${{ matrix.platform }}.tar.gz -C dist anvil README.md
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path dist
-          Copy-Item target/release/editor.exe dist/forge.exe
+          Copy-Item target/release/Anvil.exe dist/anvil.exe
           Copy-Item README.md dist/
-          Compress-Archive -Path dist/* -DestinationPath forge-${{ matrix.platform }}.zip
+          Compress-Archive -Path dist/* -DestinationPath anvil-${{ matrix.platform }}.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: forge-${{ matrix.platform }}
+          name: anvil-${{ matrix.platform }}
           path: |
-            forge-${{ matrix.platform }}.tar.gz
-            forge-${{ matrix.platform }}.zip
+            anvil-${{ matrix.platform }}.tar.gz
+            anvil-${{ matrix.platform }}.zip
           if-no-files-found: error
   attach:
     needs: build
@@ -53,11 +53,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: forge-*
+          pattern: anvil-*
           path: packages
           merge-multiple: true
       - name: Attach binaries to the existing release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload 0.1.0 packages/*
+        run: gh release upload v0.2.0 packages/*
