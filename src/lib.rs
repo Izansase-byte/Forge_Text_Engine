@@ -143,6 +143,98 @@ impl TextBuffer {
 
         Some(Position { line, column })
     }
+
+    pub fn find_all(&self, query: &str) -> Vec<Position> {
+        if query.is_empty() {
+            return Vec::new();
+        }
+
+        let needle: Vec<char> = query.chars().collect();
+        let text: Vec<char> = self.to_text().chars().collect();
+        let mut position = Position { line: 0, column: 0 };
+        let mut matches = Vec::new();
+
+        for (index, &character) in text.iter().enumerate() {
+            if text[index..].starts_with(&needle) {
+                matches.push(position);
+            }
+
+            if character == '\n' {
+                position.line += 1;
+                position.column = 0;
+            } else {
+                position.column += 1;
+            }
+        }
+
+        matches
+    }
+
+    pub fn delete_range(&mut self, a: Position, b: Position) {
+        let a = (a.line, a.column);
+        let b = (b.line, b.column);
+        let (start_line, start_col) = a.min(b);
+        let (end_line, end_col) = a.max(b);
+
+        if a == b
+            || end_line >= self.lines.len()
+            || start_col > self.lines[start_line].len()
+            || end_col > self.lines[end_line].len()
+        {
+            return;
+        }
+
+        if start_line == end_line {
+            self.lines[start_line].drain(start_col..end_col);
+        } else {
+            let suffix = self.lines[end_line].split_off(end_col);
+            self.lines[start_line].truncate(start_col);
+            self.lines[end_line].extend(suffix);
+            self.lines.drain(start_line + 1..end_line);
+        }
+        self.change_position(start_line, end_line);
+    }
+
+    pub fn text_range(&self,a: Position, b: Position) -> Option<String> {
+        let a = (a.line, a.column);
+        let b = (b.line, b.column);
+        let (start_line, start_col) = a.min(b);
+        let (end_line, end_col) = a.max(b);
+
+        let first_line = self.lines.get(start_line)?;
+        let last_line = self.lines.get(end_line)?;
+
+        if a == b || start_col > first_line.len() || end_col > last_line.len() {
+            return None;
+        }
+
+        if start_line == end_line {
+            return Some(first_line[start_col..end_col].iter().copied().collect());
+        }
+
+        let mut text: String = first_line[start_col..].iter().copied().collect();
+
+        for line in &self.lines[start_line + 1.. end_line] {
+            text.push('\n');
+            text.extend(line.iter().copied());
+        }
+
+        text.push('\n');
+        text.extend(last_line[..end_col].iter().copied());
+        Some(text)
+
+    }
+
+    pub fn insert_text(&mut self, text: &str) {
+        for character in text.chars() {
+            if character == '\n' {
+                self.insert_newline();
+            } else {
+                self.insert_char(character);
+            }
+        }
+    }
+
 }
 
 impl Default for TextBuffer {
