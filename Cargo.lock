@@ -3,6 +3,15 @@
 version = 4
 
 [[package]]
+name = "Anvil"
+version = "0.1.0"
+dependencies = [
+ "crossterm",
+ "forge_text_engine",
+ "log",
+]
+
+[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -79,15 +88,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d4b8a88685455ed29a21542a33abd9cb6510b6b129abadabdcef0f4c55bc8f61"
 dependencies = [
  "litrs",
-]
-
-[[package]]
-name = "editor"
-version = "0.1.0"
-dependencies = [
- "crossterm",
- "forge_text_engine",
- "log",
 ]
 
 [[package]]

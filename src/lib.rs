@@ -214,6 +214,25 @@ impl TextBuffer {
 
         let mut text: String = first_line[start_col..].iter().copied().collect();
 
+        for line in &self.lines[start_line + 1.. end_line] {
+            text.push('\n');
+            text.extend(line.iter().copied());
+        }
+
+        text.push('\n');
+        text.extend(last_line[..end_col].iter().copied());
+        Some(text)
+
+    }
+
+    pub fn insert_text(&mut self, text: &str) {
+        for character in text.chars() {
+            if character == '\n' {
+                self.insert_newline();
+            } else {
+                self.insert_char(character);
+            }
+        }
     }
 
 }

@@ -3,6 +3,7 @@ use crossterm::event::{self, Event, KeyCode, KeyModifiers};
 use crossterm::terminal::{self, Clear, ClearType};
 use forge_text_engine::{Position,TextBuffer};
 use std::{env, fs, io};
+use crossterm::event::KeyCode::PageDown;
 use crossterm::style::{Print, Stylize};
 
 fn main() {
@@ -34,6 +35,7 @@ fn main() {
     let mut undo_stack: Vec<(String, Position)> = Vec::new();
     let mut redo_stack: Vec<(String, Position)> = Vec::new();
     let mut selection_anchor: Option<Position> = None;
+    let mut clipboard = String::new();
 
     if let Err(error) = terminal::enable_raw_mode() {
         eprintln!("Could not enable terminal raw mode: {error}");
@@ -225,6 +227,58 @@ fn main() {
 
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             match key.code {
+
+                KeyCode::Char('a') | KeyCode::Char('A') => {
+                    selection_anchor = Some(Position { line: 0, column: 0 });
+                    buffer.change_position(usize::MAX, usize::MAX);
+                    continue;
+                }
+
+                KeyCode::Char('x') | KeyCode::Char('X') => {
+                    let cursor = buffer.position();
+
+                    if let Some(anchor) = selection_anchor {
+                        if let Some(text) = buffer.text_range(anchor, cursor) {
+                            undo_stack.push((buffer.to_text(), cursor));
+                            clipboard = text;
+                            buffer.delete_range(anchor,cursor);
+                            selection_anchor = None;
+                            redo_stack.clear();
+                            dirty = true;
+
+                        }
+                    }
+                    continue;
+                }
+
+                KeyCode::Char('v') | KeyCode::Char('V') => {
+                    if !clipboard.is_empty() {
+                        let cursor = buffer.position();
+                        undo_stack.push((buffer.to_text(), cursor));
+
+                        if let Some(anchor) = selection_anchor.take() {
+                            buffer.delete_range(anchor, anchor);
+                        }
+
+                        buffer.insert_text(&clipboard);
+                        redo_stack.clear();
+                        dirty = true;
+                    }
+                    continue;
+                }
+
+                KeyCode::Char('c') | KeyCode::Char('C') => {
+                    if let Some(text) = selection_anchor
+                        .and_then(|anchor| buffer.text_range(anchor, buffer.position()))
+                    {
+                        clipboard = text;
+                        message = format!("Copied: {} characters", clipboard.chars().count());
+                    } else {
+                        message = "No text selected".to_string();
+                    }
+                    continue;
+                }
+
                 KeyCode::Char('f') | KeyCode::Char('F') => {
                     query.clear();
                     searching = true;
@@ -264,6 +318,33 @@ fn main() {
 
 
         match key.code {
+            KeyCode::End => {
+                selection_anchor = None;
+                buffer.change_position(usize::MAX, usize::MAX);
+                continue;
+            }
+
+            KeyCode::Home => {
+                selection_anchor = None;
+                buffer.change_position(0, 0);
+            }
+
+
+            KeyCode::PageUp | KeyCode::PageDown => {
+            if let ((_, heights),) = terminal::size {
+                let page = usize::from(heights.saturating_sub(2)).max(1);
+                let cursor = buffer.position();
+
+            let target_line = match key.code {
+            KeyCode::PageUp => cursor.line.saturating_sub(page),
+            _ => cursor.line.saturatin_add(page),
+            };
+
+            selection_anchor = None;
+            buffer.change_position(target_line, cursor.column);
+            }
+            }
+
             KeyCode::Esc => {
                 if !dirty || quit_pending {
                     break 'editor;

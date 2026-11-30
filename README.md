@@ -1,3 +1,7 @@
+# Anvil
+
+Anvil is a terminal editor fully written in rust.
+
 # From the REPO
 cargo run -p editor -- editor/test.txt
 
@@ -6,8 +10,7 @@ cargo run -p editor -- editor/test.txt
 
 # Forge Text Engine
 
-Forge is the text engine behind this editor (I still don't have name for it 7-7).
-It's fully written in Rust.
+The Forge Text Engine is the text engine behind this editor It's also fully written in Rust.
 
 ## Features
 
@@ -38,12 +41,18 @@ You can change `editor/test.txt` into any route to a txt file if you want.
 | Key | Action |
 | --- | --- |
 | Arrow keys | Move the cursor |
+| Shift + Arrow keys| Select text|
+| Home / End| Move to the start or end of the current line|
 | Enter | Insert new lines |
 | Backspace | Delete to the left of the cursor or delete the line and adds it to the upper one |
-| Ctrl + S | Saves the current file |
+| Delete| Deletes to the right of the cursor|
 | Esc | Exit without changes or see a warning |
+| Ctrl+S | Saves the current file |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy,cut or paste with an internal clipboard|
+| Ctrl+Z / Ctrl+Y| Undo or redo an edit|
+| Ctrl+F| Open search. Press Enter to cycle trough matches and return to the current match and editing with Esc|
 
 ## Future adds and current limitations
 
-Forge edits one file per session right now and undo,redo,selection and supr are in work in progress right now.
+Forge edits one file per session right now and the clipboard is local.
 
